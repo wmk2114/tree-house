@@ -31,6 +31,8 @@ This needs only Apple's Command Line Tools. There is nothing else to install.
 - Export to JPEG, 10-bit HEIC, 16-bit PNG or 16-bit TIFF, with an optional border or polaroid-style frame
 - Add a watermark, the camera settings used for the shot, or both to an export, with or without a frame, in any font on the Mac
 - Light and dark looks that follow the Mac's appearance setting
+- A welcome page and a guided tour for new users, with a sample photo to practise on. Both are in the Help menu
+- Send feedback from the photo list or the Help menu. It opens a filled-in GitHub issue for you to check and post
 
 ## Shortcuts
 

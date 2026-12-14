@@ -4,19 +4,20 @@ import SwiftUI
 /// Photos on the left, the photo in the middle, and the tools with their settings on the right.
 struct ContentView: View {
     @EnvironmentObject var model: EditorModel
+    @ObservedObject private var feedback = Feedback.shared
 
     var body: some View {
         HStack(spacing: 0) {
-            if model.showsSidebar { Sidebar().frame(width: 208).background(Theme.background).zIndex(1); line }
+            if model.showsSidebar { Sidebar().frame(width: 208).tourSpot(.photos).background(Theme.background).zIndex(1); line }
             VStack(spacing: 0) {
                 TopBar().background(Theme.background).zIndex(1)
                 Theme.line.frame(height: 1)
-                CanvasView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                CanvasView().frame(maxWidth: .infinity, maxHeight: .infinity).tourSpot(.canvas)
                 Theme.line.frame(height: 1)
-                BottomBar().background(Theme.background).zIndex(1)
+                BottomBar().tourSpot(.view).background(Theme.background).zIndex(1)
             }
             line
-            InspectorView().frame(width: 292).background(Theme.background).zIndex(1)
+            InspectorView().frame(width: 292).tourSpot(.panel).background(Theme.background).zIndex(1)
             line
             ToolRail().frame(width: 62).background(Theme.background).zIndex(1)
         }
@@ -24,6 +25,7 @@ struct ContentView: View {
         .foregroundStyle(Theme.ink)
         .font(Theme.font(12.5))
         .ignoresSafeArea(edges: .top)
+        .guided()
         .sheet(item: $model.sheet) { sheet in
             Group {
                 switch sheet {
@@ -34,6 +36,7 @@ struct ContentView: View {
             }
             .background(Theme.background).foregroundStyle(Theme.ink).font(Theme.font(12.5))
         }
+        .sheet(isPresented: $feedback.isOpen) { FeedbackSheet() }
         .alert("That didn’t work", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK") {}
         } message: { Text(model.errorMessage ?? "") }
@@ -58,16 +61,16 @@ struct TopBar: View {
             }
             Spacer(minLength: 12)
             Group {
-                IconButton("arrow.uturn.backward", "Undo (⌘Z)") { model.undo() }.disabled(!model.canUndo)
+                IconButton("arrow.uturn.backward", "Undo (⌘Z)") { model.undo() }.disabled(!model.canUndo).tourSpot(.compare)
                 IconButton("arrow.uturn.forward", "Redo (⇧⌘Z)") { model.redo() }.disabled(!model.canRedo)
                 Button("Before") { model.showOriginal.toggle() }.buttonStyle(QuietButton(selected: model.showOriginal))
-                    .help("Show the photo before edits (\\)").uiCheck("before")
+                    .help("Show the photo before edits (\\)").uiCheck("before").tourSpot(.compare)
                 Button("Copy") { model.copyEdits() }.buttonStyle(QuietButton())
                     .help("Copy these edits, except crop, masks and blurs (⌘C)").uiCheck("copy")
                 Button("Paste") { model.pasteEdits() }.buttonStyle(QuietButton()).disabled(!model.canPaste)
-                    .help("Paste edits onto this photo (⌘V)").uiCheck("paste")
+                    .help("Paste edits onto this photo (⌘V)").uiCheck("paste").tourSpot(.compare)
                 Button("Export") { model.sheet = .export }.buttonStyle(MainButton()).disabled(model.isExporting)
-                    .help("Save the finished photo (⌘E)").padding(.leading, 6).uiCheck("export")
+                    .help("Save the finished photo (⌘E)").tourSpot(.export).padding(.leading, 6).uiCheck("export")
             }
             .disabled(model.source == nil)
         }
@@ -86,12 +89,12 @@ struct BottomBar: View {
     var body: some View {
         HStack(spacing: 4) {
             Button { choosing.toggle() } label: {
-                HStack(spacing: 6) { Image(systemName: "grid").font(.system(size: 12)); Text(grid == .off ? "Grid" : grid.rawValue) }
+                HStack(spacing: 6) { Image(systemName: "grid").font(.system(size: 12)); Text(grid == .off ? "Grid" : grid.rawValue) }.fixedSize()
             }
             .buttonStyle(QuietButton(selected: grid != .off)).help("Choose a grid to lay over the photo (G turns it on and off)").uiCheck("grid")
             .popover(isPresented: $choosing, arrowEdge: .top) { GuideOptions() }
             Button { rulers.toggle() } label: {
-                HStack(spacing: 6) { Image(systemName: "ruler").font(.system(size: 12)); Text("Rulers") }
+                HStack(spacing: 6) { Image(systemName: "ruler").font(.system(size: 12)); Text("Rulers") }.fixedSize()
             }
             .buttonStyle(QuietButton(selected: rulers)).help("Show or hide rulers (R)").uiCheck("rulers button")
             Spacer(minLength: 12)
@@ -100,7 +103,7 @@ struct BottomBar: View {
                 IconButton("minus", "Zoom out (⌘−)") { viewport.step(-1) }.disabled(viewport.zoom == .fit)
                 TrackSlider(value: Binding(get: { Double(viewport.position) }, set: { viewport.position = CGFloat($0) }),
                             range: 0...1, neutral: 0, track: nil, reset: { viewport.glide(to: nil) })
-                    .frame(width: 170, height: 18).help("Drag to zoom. Double-click to fit the photo.")
+                    .frame(minWidth: 90, maxWidth: 170).frame(height: 18).help("Drag to zoom. Double-click to fit the photo.")
                     .accessibilityRepresentation { Slider(value: Binding(get: { Double(viewport.position) }, set: { viewport.position = CGFloat($0) })) { Text("Zoom") } }
                     .uiCheck("zoom")
                 IconButton("plus", "Zoom in (⌘+)") { viewport.step(1) }.disabled(viewport.scale >= Viewport.maximum)
@@ -126,9 +129,9 @@ struct ToolRail: View {
     var body: some View {
         VStack(spacing: 4) {
             tool("Edit", "slider.horizontal.3", "Light, color and effects (E)", [.none, .whiteBalance])
-            tool("Crop", "crop.rotate", "Crop, turn and bend (C)", [.crop], changed: geometryChanged)
-            tool("Masks", "circle.dashed.inset.filled", "Change one part of the photo (M)", [.mask], changed: !model.settings.masks.isEmpty)
-            tool("Blur", "aqi.medium", "Radial, motion and other blurs (B)", [.blur], changed: !model.settings.blurs.isEmpty)
+            tool("Crop", "crop.rotate", "Crop, turn and bend (C)", [.crop], changed: geometryChanged).tourSpot(.crop)
+            tool("Masks", "circle.dashed.inset.filled", "Change one part of the photo (M)", [.mask], changed: !model.settings.masks.isEmpty).tourSpot(.masks)
+            tool("Blur", "aqi.medium", "Radial, motion and other blurs (B)", [.blur], changed: !model.settings.blurs.isEmpty).tourSpot(.blur)
             Spacer()
         }
         .padding(.top, 14)

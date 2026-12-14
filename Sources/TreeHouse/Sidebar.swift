@@ -29,6 +29,12 @@ struct Sidebar: View {
                 }
                 .padding(.horizontal, 8).padding(.bottom, 16)
             }
+            Theme.line.frame(height: 1)
+            Button { Feedback.shared.isOpen = true } label: {
+                HStack(spacing: 7) { Image(systemName: "bubble.left").font(.system(size: 12)); Text("Send feedback") }
+            }
+            .buttonStyle(QuietButton()).help("Report a problem or suggest an idea").uiCheck("feedback")
+            .padding(.horizontal, 8).frame(height: 40)
         }
         .alert("Rename preset", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)

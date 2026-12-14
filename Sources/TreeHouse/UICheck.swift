@@ -102,6 +102,48 @@ enum UICheck {
             return CGPoint(x: f.minX + r.minX + x * r.width, y: f.minY + r.minY + y * r.height)
         }
 
+        // Welcome page and tour
+        let t = Tour.shared
+        UserDefaults.standard.removeObject(forKey: "welcomeSeen"); t.welcomeIfNew()
+        await settle(1.5); report(t.showsWelcome, "a new user sees the welcome page"); shot("0-welcome")
+        NSApp.appearance = NSAppearance(named: .darkAqua); await settle(0.5); shot("0-welcome-dark"); NSApp.appearance = nil
+        await click(spot("welcome tour")); await settle(1)
+        report(t.index == 0 && !t.showsWelcome && m.source?.url == SamplePhoto.url, "the tour starts, on a sample photo")
+        func inside() -> Bool { frames["tour card"].map { CGRect(origin: .zero, size: w.contentView!.frame.size).contains($0) } ?? false }
+        for i in TourStep.all.indices {
+            report(t.index == i && m.tool == TourStep.all[i].tool && inside(), "tour step \(i + 1), \(TourStep.all[i].title)"); shot("0-tour-\(i + 1)")
+            if i == 1 {
+                await drag(spot("Exposure"), spot("Exposure", 0.6)); report(m.settings.exposure > 0.3 && t.index == 1, "sliders work during the tour")
+                await key("z", 6); report(m.settings == EditSettings(), "⌘Z works during the tour")
+                await click(spot("export")); report(m.sheet == nil, "parts outside the step wait")
+                await key("c", 8, []); report(m.tool == .none, "tool letters wait")
+                await key("\u{F702}", 123, []); report(t.index == 0, "← goes back"); await key("\r", 36, []); report(t.index == 1, "Return goes on")
+            }
+            if i < TourStep.all.count - 1 { await click(spot("tour next")) }
+        }
+        await click(spot("tour keep")); report(t.index == nil && m.tool == .none && m.source != nil, "the tour ends and the photo stays")
+        t.start(); await settle(0.8); await click(spot("tour next")); await click(spot("tour next")); await key("\u{1b}", 53, [])
+        report(t.index == nil && m.tool == .none, "Esc ends the tour")
+        w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY, width: 1080, height: 640), display: true)
+        NSApp.appearance = NSAppearance(named: .darkAqua); t.start(); await settle(0.8)
+        for i in TourStep.all.indices { report(t.index == i && inside(), "step \(i + 1) fits the smallest window"); if i % 2 == 1 { shot("0-small-\(i + 1)") }; if !t.isLast { t.next(); await settle(0.5) } }
+        t.showWelcome(); await settle(1); shot("0-small-welcome")
+        report(t.index == nil && frames["welcome skip"].map { $0.maxY < w.contentView!.frame.height } == true, "the welcome page fits the smallest window")
+        await click(spot("welcome skip")); report(!t.showsWelcome, "Skip closes the welcome page")
+        t.welcomeIfNew(); report(!t.showsWelcome, "it does not come back by itself")
+        NSApp.appearance = nil; w.setFrame(NSRect(x: w.frame.minX, y: w.frame.minY, width: 1440, height: 900), display: true)
+        m.remove(m.entries[0]); SamplePhoto.delete()
+
+        // Feedback
+        let f = Feedback.shared; var sent: [URL] = []; f.open = { sent.append($0); return true }
+        await settle(); await click(spot("feedback")); await settle(0.6); report(f.isOpen, "Send feedback opens"); shot("1-feedback")
+        f.kind = .problem; f.text = "Zoom & pan + crop = 100% stuck?\n#2: \u{201C}émile\u{201D}"; await settle(0.5); shot("1-feedback-written")
+        let items = URLComponents(url: f.link, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        report(items.first?.value == "Problem: Zoom & pan + crop = 100% stuck?" && items.last?.value == f.body && f.body.contains("macOS"), "the GitHub page gets the exact words")
+        f.text = String(repeating: "é ", count: 4000); report(!f.fits && !f.send() && sent.isEmpty && f.text.count == 8000, "a note too long for a link is kept, not cut"); f.text = "Hello"
+        report(f.send() && sent.count == 1 && f.text.isEmpty && sent[0].host == "github.com", "Continue opens GitHub once")
+        f.isOpen = false; await settle(0.6)
+
         await settle(); shot("1-empty")
         m.add([first, second]); await settle(1)
         report(m.rendered != nil && m.entries.count == 2 && m.source?.url.lastPathComponent == first.lastPathComponent, "two photos added, first one open")

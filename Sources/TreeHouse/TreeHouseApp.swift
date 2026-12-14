@@ -53,6 +53,12 @@ struct TreeHouseApp: App {
                     .keyboardShortcut("s", modifiers: [.command, .control])
                 Divider()
             }
+            CommandGroup(replacing: .help) {
+                Button("Take the Tour") { Tour.shared.start() }
+                Button("Welcome to Tree House") { Tour.shared.showWelcome() }
+                Divider()
+                Button("Send Feedback…") { Feedback.shared.isOpen = true }
+            }
             CommandMenu("Photo") {
                 Button("Copy Edits") { model.copyEdits() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(model.source == nil)
                 Button("Copy Some Edits…") { model.sheet = .copyChoice }.keyboardShortcut("c", modifiers: [.command, .option])
@@ -90,10 +96,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if UICheck.requested { UICheck.run() } else {
             // Photos opened from Finder arrive first and take priority.
-            DispatchQueue.main.async { EditorModel.shared.reopenLast() }
+            DispatchQueue.main.async {
+                let m = EditorModel.shared
+                if m.source == nil, !m.isLoading { Tour.shared.welcomeIfNew() }
+                m.reopenLast()
+            }
         }
     }
-    func application(_ application: NSApplication, open urls: [URL]) { EditorModel.shared.add(urls) }
+    func application(_ application: NSApplication, open urls: [URL]) { EditorModel.shared.add(urls); Tour.shared.photoOpened() }
     func applicationDidBecomeActive(_ notification: Notification) { EditorModel.shared.refreshPaste() }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) { EditorModel.shared.commit() }
@@ -127,8 +137,9 @@ extension Typing {
 @MainActor enum Keys {
     static func handle(_ e: NSEvent) -> Bool {
         let m = EditorModel.shared
-        guard m.sheet == nil, m.errorMessage == nil, !Typing.active, NSApp.modalWindow == nil,
+        guard m.sheet == nil, !Feedback.shared.isOpen, m.errorMessage == nil, !Typing.active, NSApp.modalWindow == nil,
               e.window == nil || e.window?.canBecomeMain == true else { return false }
+        if let done = Tour.shared.handle(e) { return done }
         let flags = e.modifierFlags.intersection([.command, .option, .control, .shift]), key = e.charactersIgnoringModifiers ?? ""
         // "+" shares a key with "=", so zooming in works with and without Shift.
         if flags == .command, key == "=" { m.viewport.step(1); return true }
